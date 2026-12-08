@@ -31,6 +31,13 @@
     divider-int-2 = <5>;
     divider-frac-2 = <15>;
 };
+&uart1 {
+	current-speed = <115200>;
+	status = "okay";
+	pinctrl-0 = <&uart_default>;
+	pinctrl-names = "default";
+};
+
 &pinctrl {
     status = "okay";
     pwm_ch2a_default: pwm_ch2a_default {
@@ -38,4 +45,15 @@
 			pinmux = <PWM_2A_P20>;
 		};
 	};
+    uart_default:uart_default{
+        group2{
+            pinmux = <UART1_TX_P4>;
+        };
+        group3 {
+			pinmux = <UART1_RX_P5>;
+            input-enable;
+			bias-pull-up;
+		};
+
+    };
 };
