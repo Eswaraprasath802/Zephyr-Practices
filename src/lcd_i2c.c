@@ -11,8 +11,6 @@
 
 static const struct device *const i2c_dev = DEVICE_DT_GET(I2C_NODE);
 
-/* PCF8574 backpack: 0x27 (PCF8574) or 0x3F (PCF8574A) */
-static const uint8_t addr_candidates[] = { 0x27, 0x3F };
 static uint8_t lcd_addr;
 
 /* PCF8574 pin mapping: P0=RS P1=RW P2=EN P3=BL P4..P7=D4..D7 */
@@ -39,21 +37,44 @@ static int expander_write(uint8_t data)
 	return i2c_write(i2c_dev, &data, 1, lcd_addr);
 }
 
-/* Find the backpack on the bus */
+/*
+ * Scan the whole 7-bit address range and print every device that answers.
+ * The backpack is the first responder in 0x20-0x27 (PCF8574) or
+ * 0x38-0x3F (PCF8574A).
+ */
 static int lcd_probe(void)
 {
 	uint8_t bl = LCD_BACKLIGHT;
+	int found = -1;
+	int count = 0;
+	int ret;
 
-	for (size_t i = 0; i < ARRAY_SIZE(addr_candidates); i++) {
-		if (i2c_write(i2c_dev, &bl, 1, addr_candidates[i]) == 0) {
-			lcd_addr = addr_candidates[i];
-			printk("LCD found at 0x%02X\n", lcd_addr);
-			return 0;
+	for (uint8_t addr = 0x08; addr < 0x78; addr++) {
+		ret = i2c_write(i2c_dev, &bl, 1, addr);
+		if (ret == 0) {
+			printk("I2C device at 0x%02X\n", addr);
+			count++;
+			if (found < 0 &&
+			    ((addr >= 0x20 && addr <= 0x27) ||
+			     (addr >= 0x38 && addr <= 0x3F))) {
+				found = addr;
+			}
 		}
 	}
 
-	printk("LCD not found at 0x27 or 0x3F\n");
-	return -ENODEV;
+	if (count == 0) {
+		printk("I2C scan: no device answered (last error %d)\n", ret);
+		return -ENODEV;
+	}
+
+	if (found < 0) {
+		printk("I2C scan: devices found, but none at 0x20-0x27 / 0x38-0x3F\n");
+		return -ENODEV;
+	}
+
+	lcd_addr = (uint8_t)found;
+	printk("LCD backpack at 0x%02X\n", lcd_addr);
+	return 0;
 }
 
 /* Latch one 4-bit nibble: EN high, then EN low */
@@ -126,6 +147,7 @@ int lcd_init(void)
 	int ret;
 
 	if (!device_is_ready(i2c_dev)) {
+		printk("i2c1 device not ready\n");
 		return -ENODEV;
 	}
 
