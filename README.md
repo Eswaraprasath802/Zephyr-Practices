@@ -14,7 +14,7 @@ Each file in `src/` is a small standalone example. Pick the example you want to 
 | Button interrupt | `interrupt.c` | GPIO blink + button interrupt callback | Pico |
 | RGB LED | `main.c` | RGB LED on/off sequence on three GPIOs (needs its own `redled` / `greenled` / `blueled` overlay nodes) | any with those nodes |
 | UART echo | `uart_echo.c` | Sends `UART1 is ready!` on UART1, then echoes every received character (polling) | Pico |
-| I2C LCD | `lcd_hd44780.c` + `lcd_i2c.c` + `lcd_i2c.h` | HD44780 16x2 LCD through a PCF8574 I2C backpack, custom 4-bit driver | Pico |
+| I2C LCD | `lcd_hd44780.c` + `lcd_i2c.c` + `lcd_i2c.h` | HD44780 16x2 LCD through a PCF8574 I2C backpack, custom 4-bit driver (working on the Pico) | Pico |
 
 Every `.c` file except `lcd_i2c.c` defines its own `main()`, so only **one** example can be built at a time.
 
@@ -33,11 +33,37 @@ Builds on the message queue example. Two producer threads send readings through 
 A small HD44780 driver for the common PCF8574 I2C backpack, using the Zephyr I2C API with no external LCD library.
 
 - `lcd_i2c.h` exposes `lcd_init()`, `lcd_clear()`, `lcd_home()`, `lcd_set_cursor(col, row)` and `lcd_print(text)`. All of them return `0` or a negative errno.
-- `lcd_init()` looks for the backpack at `0x27`, then `0x3F`, and prints the address it found. It then runs the standard 4-bit reset sequence.
+- `lcd_init()` scans the I2C bus (`0x08`-`0x77`), prints every device that answers, and uses the first one in `0x20`-`0x27` (PCF8574) or `0x38`-`0x3F` (PCF8574A). It then runs the standard 4-bit reset sequence.
 - Backpack pin map: P0=RS, P1=RW (kept low), P2=EN, P3=backlight, P4..P7=D4..D7.
 - `lcd_hd44780.c` is the demo `main()`: it alternates two screens every 3 seconds and prints the error code if an LCD call fails.
-- Wiring (Pico): SDA = GPIO 14, SCL = GPIO 15 (`i2c1`), GND common, backpack VCC to 5 V or 3.3 V as your module requires.
-- If the screen is blank but the console prints `LCD found at 0x..`, adjust the contrast pot on the backpack. If it prints `LCD not found`, check wiring, power and pull-ups. Many backpacks pull SDA/SCL up to their own VCC, which is not safe for the Pico's 3.3 V GPIOs when the backpack runs at 5 V.
+
+**Wiring (Raspberry Pi Pico)**
+
+| LCD backpack | Pico |
+|--------------|------|
+| GND | GND |
+| VCC | 3V3 (pin 36) |
+| SDA | GPIO 14 (pin 19) |
+| SCL | GPIO 15 (pin 20) |
+
+Power the backpack from 3V3. Many backpacks pull SDA and SCL up to their own VCC, so running them at 5 V puts 5 V on the Pico's 3.3 V pins. If the text is faint at 3.3 V, turn the contrast pot on the backpack.
+
+**Expected console output**
+
+```
+LCD application starting
+I2C device at 0x27
+LCD backpack at 0x27
+```
+
+**Troubleshooting**
+
+| Symptom | Cause |
+|---------|-------|
+| `I2C scan: no device answered (last error -116)` (`-ETIMEDOUT`) | The I2C pins are missing `input-enable` in the overlay, so the Pico cannot read SDA/SCL and every transfer hangs |
+| `I2C scan: no device answered (last error -5)` (`-EIO`) | Nothing acknowledged: check wiring, power and ground |
+| `devices found, but none at 0x20-0x27 / 0x38-0x3F` | A different I2C device answered: check the addresses printed |
+| Backlight on, only solid blocks | The LCD was never initialised (the scan failed), or the contrast pot is set too high |
 
 ## Choosing what to build
 
@@ -101,10 +127,31 @@ Zephyr applies `boards/<board>.overlay` automatically when building for that boa
 | `first_button` | `gpio-keys` button | `gpio0` pin 21 | active low, pull-up |
 | `pwm_led` | `pwm-leds` | PWM channel 4 (`pwm`), 1 MHz period | normal polarity |
 | `pwm_ch2a_default` | pinctrl | `PWM_2A_P20` | PWM channel 2A on GPIO 20 |
-| `uart1` | UART | TX = GPIO 4, RX = GPIO 5 | 115200 baud, RX pull-up |
-| `i2c1` | I2C | SDA = GPIO 14, SCL = GPIO 15 | fast mode (400 kHz), internal pull-ups |
+| `uart1` | UART | TX = GPIO 4, RX = GPIO 5 | 115200 baud, RX has `input-enable` and pull-up |
+| `i2c1` | I2C | SDA = GPIO 14, SCL = GPIO 15 | standard mode (100 kHz) |
 
 The `&pwm` node is enabled with `divider-int-2 = <5>` and `divider-frac-2 = <15>`.
+
+**I2C pin settings.** Both I2C pins need `input-enable` and `input-schmitt-enable` besides `bias-pull-up`:
+
+```dts
+i2c_default: i2c_default {
+    group4 {
+        pinmux = <I2C1_SDA_P14>;
+        input-enable;
+        input-schmitt-enable;
+        bias-pull-up;
+    };
+    group5 {
+        pinmux = <I2C1_SCL_P15>;
+        input-enable;
+        input-schmitt-enable;
+        bias-pull-up;
+    };
+};
+```
+
+Without `input-enable` the RP2040 pad cannot read the line, so every I2C transfer times out (`-116`). The bus runs at 100 kHz (`I2C_BITRATE_STANDARD`) because a PCF8574 backpack is only specified for standard mode and the Pico's internal pull-ups are weak.
 
 ### `esp32_devkitc_wroom_procpu.overlay`
 
@@ -121,7 +168,7 @@ The ESP32 overlay has no UART or I2C configuration yet, so `uart_echo.c` and the
 - Raspberry Pi Pico or ESP32 DevKitC
 - For `pwm_blink.c` / `interrupt.c`: an LED on GPIO 20 (through a resistor) and a button on GPIO 21 to ground
 - For `uart_echo.c`: a USB-serial adapter on GPIO 4 (TX) / GPIO 5 (RX) with a common ground
-- For the LCD example: a 16x2 HD44780 LCD with a PCF8574 I2C backpack on GPIO 14 / GPIO 15
+- For the LCD example: a 16x2 HD44780 LCD with a PCF8574 I2C backpack on GPIO 14 / GPIO 15, powered from 3V3
 
 ## Build and flash
 
@@ -137,7 +184,7 @@ west build -b esp32_devkitc_wroom/esp32/procpu /path/to/Zephyr-Practices -p alwa
 west flash
 ```
 
-Use any serial terminal at the board's console baud rate to see the `printk()` output.
+Use `-p always` after changing an overlay so the new devicetree is picked up. Use any serial terminal at the board's console baud rate to see the `printk()` output, for example `minicom -D /dev/ttyUSB0 -b 115200`.
 
 ## Learning roadmap
 
@@ -148,7 +195,7 @@ Use any serial terminal at the board's console baud rate to see the `printk()` o
 - [x] Message queues (multithreaded message passing)
 - [x] Multithreaded sensor data logger with synchronization (mutex, race demo)
 - [x] UART (polling echo)
-- [x] I2C (HD44780 LCD driver)
+- [x] I2C (HD44780 LCD driver, working on the Pico)
 - [ ] Preemptive vs cooperative threads (two LEDs)
 - [ ] Semaphore (button ISR wakes a thread to turn on an LED)
 - [ ] Mutex with a shared peripheral (two threads sharing an I2C LCD)
