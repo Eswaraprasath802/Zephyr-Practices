@@ -43,7 +43,12 @@
 	status = "okay";
 	clock-frequency = <I2C_BITRATE_STANDARD>;
 };
-
+&spi1 {
+	clock-frequency = <DT_FREQ_M(1)>;
+	status = "okay";
+	pinctrl-0 = <&spi_default>;
+	pinctrl-names = "default";
+};
 &pinctrl {
     status = "okay";
     pwm_ch2a_default: pwm_ch2a_default {
@@ -75,6 +80,21 @@
              input-enable;
              input-schmitt-enable;
              bias-pull-up;
+        };
+    };
+    spi_default:spi_default{
+        group6{
+            pinmux=<SPI1_RX_P8>;
+            input-enable;
+        };
+        group7{
+            pinmux=<SPI1_CSN_P9>;
+        };
+        group8{
+            pinmux=<SPI1_SCK_P10>;
+        };
+        group9{
+            pinmux=<SPI1_TX_P11>;
         };
     };
 };
