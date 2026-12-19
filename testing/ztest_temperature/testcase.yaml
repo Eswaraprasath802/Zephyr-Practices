@@ -1,0 +1,8 @@
+tests:
+  ztest.temperature:
+    tags:
+      - ztest
+      - temperature
+    harness: ztest
+    platform_allow:
+      - native_sim
