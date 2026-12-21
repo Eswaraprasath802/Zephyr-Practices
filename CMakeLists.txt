@@ -3,4 +3,7 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 
 project(app LANGUAGES C)
 
-target_sources(app PRIVATE src/sync_lcd.c src/lcd_i2c.c)
+# Keep exactly one line active
+target_sources(app PRIVATE src/mutex.c src/lcd_i2c.c)
+# target_sources(app PRIVATE src/binary_semaphore.c src/lcd_i2c.c)
+# target_sources(app PRIVATE src/counting_semaphore.c src/lcd_i2c.c)
