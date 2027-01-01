@@ -31,6 +31,24 @@
     divider-int-2 = <5>;
     divider-frac-2 = <15>;
 };
+&uart1 {
+	current-speed = <115200>;
+	status = "okay";
+	pinctrl-0 = <&uart_default>;
+	pinctrl-names = "default";
+};
+&i2c1 {
+	pinctrl-0 = <&i2c_default>;
+	pinctrl-names = "default";
+	status = "okay";
+	clock-frequency = <I2C_BITRATE_STANDARD>;
+};
+&spi1 {
+	clock-frequency = <DT_FREQ_M(1)>;
+	status = "okay";
+	pinctrl-0 = <&spi_default>;
+	pinctrl-names = "default";
+};
 &pinctrl {
     status = "okay";
     pwm_ch2a_default: pwm_ch2a_default {
@@ -38,4 +56,45 @@
 			pinmux = <PWM_2A_P20>;
 		};
 	};
+    uart_default:uart_default{
+        group2{
+            pinmux = <UART1_TX_P4>;
+        };
+        group3 {
+			pinmux = <UART1_RX_P5>;
+            input-enable;
+			bias-pull-up;
+		};
+
+    };
+    i2c_default:i2c_default{
+        status="okay";
+        group4{
+            pinmux=<I2C1_SDA_P14>;
+            input-enable;
+            input-schmitt-enable;
+            bias-pull-up;
+        };
+        group5{
+             pinmux=<I2C1_SCL_P15>;
+             input-enable;
+             input-schmitt-enable;
+             bias-pull-up;
+        };
+    };
+    spi_default:spi_default{
+        group6{
+            pinmux=<SPI1_RX_P8>;
+            input-enable;
+        };
+        group7{
+            pinmux=<SPI1_CSN_P9>;
+        };
+        group8{
+            pinmux=<SPI1_SCK_P10>;
+        };
+        group9{
+            pinmux=<SPI1_TX_P11>;
+        };
+    };
 };
